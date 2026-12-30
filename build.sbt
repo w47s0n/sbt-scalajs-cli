@@ -24,7 +24,7 @@ developers := List(
   Developer(
     "w47s0n",
     "Watson Dinh",
-    "ping@w47s0n.com",
+    "dinh@w47s0n.com",
     url("https://github.com/w47s0n")
   )
 )

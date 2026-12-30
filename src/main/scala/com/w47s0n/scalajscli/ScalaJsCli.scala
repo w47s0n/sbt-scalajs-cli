@@ -1,18 +1,19 @@
 package com.w47s0n.scalajscli
 
-import sbt._
-import sbt.Keys._
-import org.scalajs.sbtplugin.ScalaJSPlugin
-import org.scalajs.sbtplugin.ScalaJSPlugin.autoImport._
+import scala.util.matching.Regex
+
 import com.w47s0n.scalajscli.util.CLIHelper
 import com.w47s0n.scalajscli.util.LoggingUtils.logScalaJsError
-import scala.util.matching.Regex
+import org.scalajs.sbtplugin.ScalaJSPlugin
+import org.scalajs.sbtplugin.ScalaJSPlugin.autoImport._
+import sbt._
+import sbt.Keys._
 
 object ScalaJsCli extends AutoPlugin {
 
   // This plugin will automatically be enabled when ScalaJS plugin is enabled
   override def requires = ScalaJSPlugin
-  override def trigger = allRequirements
+  override def trigger  = allRequirements
 
   // Package manager abstraction
   sealed trait PackageManager {
@@ -20,9 +21,9 @@ object ScalaJsCli extends AutoPlugin {
   }
 
   object PackageManager {
-    case object Npm extends PackageManager { val binary = "npm" }
+    case object Npm  extends PackageManager { val binary = "npm"  }
     case object Yarn extends PackageManager { val binary = "yarn" }
-    case object Bun extends PackageManager { val binary = "bun" }
+    case object Bun  extends PackageManager { val binary = "bun"  }
     case object Pnpm extends PackageManager { val binary = "pnpm" }
   }
 
@@ -32,32 +33,31 @@ object ScalaJsCli extends AutoPlugin {
     subcommand: String,
     args: List[String],
     successPattern: Regex,
-    workingDir: Option[File] = None
+    workingDir: Option[File] = None,
   ) {
-    def command: String = {
+    def command: String =
       s"${tool.binary} $subcommand ${args.mkString(" ")}".trim
-    }
   }
 
   object Cmd {
     // Smart constructors for each package manager
-    object npm extends PackageManagerBuilder(PackageManager.Npm)
+    object npm  extends PackageManagerBuilder(PackageManager.Npm)
     object yarn extends PackageManagerBuilder(PackageManager.Yarn)
-    object bun extends PackageManagerBuilder(PackageManager.Bun)
+    object bun  extends PackageManagerBuilder(PackageManager.Bun)
     object pnpm extends PackageManagerBuilder(PackageManager.Pnpm)
   }
 
   class PackageManagerBuilder(tool: PackageManager) {
     // Default success patterns
     private val installPattern = ".*added.*package.*".r
-    private val devPattern = ".*ready.*".r
-    private val buildPattern = ".*built.*".r
+    private val devPattern     = ".*ready.*".r
+    private val buildPattern   = ".*built.*".r
 
-    class CmdBuilder private[PackageManagerBuilder](
+    class CmdBuilder private[PackageManagerBuilder] (
       subcommand: String,
       args: List[String] = Nil,
       pattern: Regex = ".*".r,
-      workDir: Option[File] = None
+      workDir: Option[File] = None,
     ) {
       def withArgs(newArgs: String*): CmdBuilder =
         new CmdBuilder(subcommand, args ++ newArgs.toList, pattern, workDir)
@@ -89,7 +89,7 @@ object ScalaJsCli extends AutoPlugin {
       new CmdBuilder(
         if (tool == PackageManager.Yarn) "add" else "install",
         packages.toList,
-        installPattern
+        installPattern,
       )
 
     def dev: CmdBuilder =
@@ -103,21 +103,21 @@ object ScalaJsCli extends AutoPlugin {
   }
 
   case class DevConfig(
-      command: Cmd,
-      startupMessage: String,
-      successMessage: String
+    command: Cmd,
+    startupMessage: String,
+    successMessage: String,
   )
 
   case class BuildConfig(
-      command: Cmd,
-      startupMessage: String,
-      successMessage: String
+    command: Cmd,
+    startupMessage: String,
+    successMessage: String,
   )
 
   case class JSToolConfig(
-      installPackagesCommand: Cmd,
-      dev: DevConfig,
-      build: BuildConfig
+    installPackagesCommand: Cmd,
+    dev: DevConfig,
+    build: BuildConfig,
   )
 
   // Define custom settings and tasks
@@ -128,7 +128,7 @@ object ScalaJsCli extends AutoPlugin {
       taskKey[Unit]("Build optimized Scala.js and bundle the JavaScript application")
 
     val jsTool = settingKey[JSToolConfig](
-      "JavaScript tool configuration (install, dev, and build commands)"
+      "JavaScript tool configuration (install, dev, and build commands)",
     )
 
     // Export case classes for user convenience
@@ -152,22 +152,21 @@ object ScalaJsCli extends AutoPlugin {
       jsTool.?.value match {
         case Some(tool) =>
           val _ = (Compile / fullLinkJS).value
-
           CLIHelper.bundleJs(
             CLIHelper.JSBundle(
               CLIHelper.Cmd(
                 tool.build.command.command,
                 tool.build.command.successPattern,
-                tool.build.command.workingDir
+                tool.build.command.workingDir,
               ),
               CLIHelper.Cmd(
                 tool.installPackagesCommand.command,
                 tool.installPackagesCommand.successPattern,
-                tool.installPackagesCommand.workingDir
+                tool.installPackagesCommand.workingDir,
               ),
               tool.build.startupMessage,
-              tool.build.successMessage
-            )
+              tool.build.successMessage,
+            ),
           )
         case None =>
           sys.error("jsTool is not configured. Please define jsTool setting in your build.sbt")
@@ -179,7 +178,7 @@ object ScalaJsCli extends AutoPlugin {
         case Some(tool) =>
           val sourceDirs = (Compile / sourceDirectories).value.map(_.toPath).toList
           // Fully scope to the owning project; runTask would otherwise resolve against the session's current project
-          val taskKey = thisProjectRef.value / Compile / fastOptJS
+          val taskKey  = thisProjectRef.value / Compile / fastOptJS
           val sbtState = state.value
 
           val compilationRunner = () =>
@@ -188,17 +187,20 @@ object ScalaJsCli extends AutoPlugin {
                 case Some((_, Value(_))) => true // Success
                 case Some((_, Inc(inc))) =>
                   Incomplete.allExceptions(inc).foreach {
-                    case cf: xsbti.CompileFailed => cf.problems.foreach { p =>
-                      val pos = p.position
-                      val file = pos.sourceFile.map[String](_.getPath).orElse(pos.sourcePath.orElse("?"))
-                      val line = pos.line.map[String](_.toString).orElse("?")
-                      logScalaJsError(s"[${p.severity}] $file:$line: ${p.message}")
-                    }
-                    case e                       => logScalaJsError(String.valueOf(e.getMessage))
+                    case cf: xsbti.CompileFailed =>
+                      cf.problems.foreach { p =>
+                        val pos  = p.position
+                        val file = pos.sourceFile.map[String](_.getPath).orElse(pos.sourcePath.orElse("?"))
+                        val line = pos.line.map[String](_.toString).orElse("?")
+                        logScalaJsError(s"[${p.severity}] $file:$line: ${p.message}")
+                      }
+                    case e => logScalaJsError(String.valueOf(e.getMessage))
                   }
                   false
-                case None                =>
-                  logScalaJsError(s"fastOptJS task not found. Make sure you're running this command on a Scala.js project (e.g., 'sbt frontend/dev' in multi-project builds)")
+                case None =>
+                  logScalaJsError(
+                    s"fastOptJS task not found. Make sure you're running this command on a Scala.js project (e.g., 'sbt frontend/dev' in multi-project builds)",
+                  )
                   false
               }
             catch {
@@ -214,21 +216,21 @@ object ScalaJsCli extends AutoPlugin {
               CLIHelper.Cmd(
                 tool.dev.command.command,
                 tool.dev.command.successPattern,
-                tool.dev.command.workingDir
+                tool.dev.command.workingDir,
               ),
               CLIHelper.Cmd(
                 tool.installPackagesCommand.command,
                 tool.installPackagesCommand.successPattern,
-                tool.installPackagesCommand.workingDir
+                tool.installPackagesCommand.workingDir,
               ),
               tool.dev.startupMessage,
-              tool.dev.successMessage
+              tool.dev.successMessage,
             ),
-            target.value / "dev.log"
+            target.value / "dev.log",
           )
         case None =>
           sys.error("jsTool is not configured. Please define jsTool setting in your build.sbt")
       }
-    }
+    },
   )
 }

@@ -1,16 +1,17 @@
 package com.w47s0n.scalajscli.util
 
-import scala.sys.process._
-import java.nio.file.{Paths, Files}
-import com.w47s0n.consolebox.Consolebox
-import com.w47s0n.consolebox.*
-import scala.util.matching.Regex
-import LoggingUtils._
+import java.nio.file.{Files, Paths}
 import java.nio.file.Path
-import com.w47s0n.scalajscli.util.ScalaJSCodeWatcher.CompanionProcess
-import scala.tools.util.PathResolver.AsLines
-import sbt.File
 
+import scala.sys.process._
+import scala.tools.util.PathResolver.AsLines
+import scala.util.matching.Regex
+
+import LoggingUtils._
+import com.w47s0n.consolebox.*
+import com.w47s0n.consolebox.Consolebox
+import com.w47s0n.scalajscli.util.ScalaJSCodeWatcher.CompanionProcess
+import sbt.File
 
 object CLIHelper {
   private val DevServerUrl = "http://localhost:9876"
@@ -34,7 +35,14 @@ object CLIHelper {
 
   private def installPackages(cmd: Cmd): Unit = {
     val successMessage = boxedSuccess("Installed packages successfully !")
-    CommandWatcher.watch(cmd, successMessage)
+    runOrFail(cmd, successMessage)
+  }
+
+  private def runOrFail(cmd: Cmd, successMessage: String): Unit = {
+    val exitCode = CommandWatcher.watch(cmd, successMessage)
+    if (exitCode != 0) {
+      sys.error(s"'${cmd.command}' failed with exit code $exitCode")
+    }
   }
 
   private def removeDistFolderIfAny(prefix: String = ""): Unit = {
@@ -49,15 +57,15 @@ object CLIHelper {
     buildCommand: Cmd,
     installPackagesCommand: Cmd,
     startupMessage: String,
-    successMessage: String
+    successMessage: String,
   )
 
   def bundleJs(bundle: JSBundle): Unit = {
     installPackages(bundle.installPackagesCommand)
     println(Consolebox.box(bundle.startupMessage))
-    CommandWatcher.watch(
+    runOrFail(
       bundle.buildCommand,
-      boxedSuccess(bundle.successMessage)
+      boxedSuccess(bundle.successMessage),
     )
   }
 
@@ -69,7 +77,7 @@ object CLIHelper {
     out(Consolebox.box(js.startupMessage))
     val viteServerStarter = () => {
       var viteReadyCalled = false
-      val viteLogger = ProcessLogger(
+      val viteLogger      = ProcessLogger(
         line => {
           if (js.runCommand.successPattern.findFirstIn(line).isDefined && !viteReadyCalled) {
             viteReadyCalled = true
@@ -79,25 +87,25 @@ object CLIHelper {
         },
         line => {
           // Filter stderr: only treat actual errors as errors
-          val lowerLine = line.toLowerCase
+          val lowerLine     = line.toLowerCase
           val isActualError = lowerLine.contains("error:") ||
-                              lowerLine.contains("panic") ||
-                              lowerLine.contains("fatal") ||
-                              lowerLine.contains("failed to") ||
-                              (lowerLine.contains("error") && lowerLine.contains("code"))
+            lowerLine.contains("panic") ||
+            lowerLine.contains("fatal") ||
+            lowerLine.contains("failed to") ||
+            (lowerLine.contains("error") && lowerLine.contains("code"))
 
           if (isActualError) {
             logError(s"[$toolName] $line")
           } else {
             out(s"[$toolName] $line")
           }
-        }
+        },
       )
 
       Process(
         js.runCommand.command.split(" "),
         js.runCommand.workingDir,
-        "FORCE_COLOR" -> "1"
+        "FORCE_COLOR" -> "1",
       ).run(viteLogger)
     }
 
